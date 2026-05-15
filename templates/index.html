@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>mgmt. Monthly management accounts pack.</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-row">
+    <div class="brand">
+      <span class="brand-glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.0">
+          <rect x="3" y="3" width="8" height="8"/>
+          <circle cx="17" cy="7" r="4"/>
+          <polygon points="3,21 12,13 21,21" fill="currentColor" stroke="none"/>
+        </svg>
+      </span>
+      <span class="brand-name">mgmt.</span>
+      <span class="brand-tag">Monthly management accounts pack</span>
+    </div>
+    <div class="masthead-meta">
+      {% if env_key_ok %}
+        <span class="status status-on">deepseek live</span>
+      {% else %}
+        <span class="status status-off">deepseek offline / fallback only</span>
+      {% endif %}
+      <span class="status status-quiet" id="run-id-pill" hidden>run <span id="run-id-val"></span></span>
+    </div>
+  </div>
+</header>
+
+<div class="runline" id="runline">
+  <span>day 13 / 30 / management accounts</span>
+  <span>port <b>1013</b></span>
+  <span>company <b id="rl-company">none loaded</b></span>
+  <span>period <b id="rl-period">--</b></span>
+  <span>currency <b id="rl-currency">--</b></span>
+  <span>fiscal <b id="rl-fiscal">--</b></span>
+</div>
+
+<!-- Compose -->
+<section class="compose">
+  <div class="compose-row">
+    <span class="label">Pack input</span>
+    <label class="upload">
+      Upload trial balance .xlsx <b id="upload-name">none chosen</b>
+      <input type="file" id="f-upload" accept=".xlsx" />
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="f-skip-ai" />
+      <span>Deterministic only / skip DeepSeek</span>
+    </label>
+    <button type="button" id="run-btn" class="btn-go">Build pack</button>
+  </div>
+  <div class="sample-row">
+    <span class="sample-lab">Or pick a sample:</span>
+    {% for s in samples %}
+      <button type="button" class="chip" data-sample="{{ s.id }}" title="{{ s.label }}">{{ s.id }}</button>
+    {% endfor %}
+  </div>
+
+  <div class="compose-row compose-row-yoy">
+    <span class="label label-yoy">Prior-year (optional)</span>
+    <label class="upload upload-yoy">
+      Upload prior-year .xlsx <b id="upload-prior-name">none chosen</b>
+      <input type="file" id="f-upload-prior" accept=".xlsx" />
+    </label>
+    <button type="button" id="compare-btn" class="btn-secondary">Compare years</button>
+  </div>
+  <div class="sample-row sample-row-yoy">
+    <span class="sample-lab">Prior-year sample:</span>
+    {% for s in prior_samples %}
+      <button type="button" class="chip chip-prior" data-prior-sample="{{ s.id }}" title="{{ s.label }}">{{ s.id }}</button>
+    {% endfor %}
+  </div>
+
+  <div class="run-status" id="run-status" aria-live="polite">Pick a sample or upload a workbook with metadata + accounts sheets.</div>
+</section>
+
+<main class="page" id="page">
+
+  <section id="empty-state" class="empty">
+    <p>Pick <b>acmecorp</b>, <b>distress</b>, or <b>growth</b> from the sample chips above, or upload your own
+      trial-balance .xlsx, then press <b>Build pack</b>. Headline ribbon and the
+      six tabbed sections appear below.</p>
+  </section>
+
+  <section id="result" hidden>
+
+    <!-- Headline ribbon: 4 monolithic cells -->
+    <section class="headline-ribbon" id="headline-ribbon">
+      <div class="hcell tag-revenue">
+        <p class="lab">Revenue / month</p>
+        <div class="val" id="hr-revenue">--</div>
+        <div class="delta" id="hr-revenue-delta">--</div>
+      </div>
+      <div class="hcell tag-ebitda">
+        <p class="lab">EBITDA</p>
+        <div class="val" id="hr-ebitda">--</div>
+        <div class="delta" id="hr-ebitda-delta">--</div>
+      </div>
+      <div class="hcell tag-net">
+        <p class="lab">Net income</p>
+        <div class="val" id="hr-net">--</div>
+        <div class="delta" id="hr-net-delta">--</div>
+      </div>
+      <div class="hcell tag-cash">
+        <p class="lab">Cash on hand</p>
+        <div class="val" id="hr-cash">--</div>
+        <div class="delta" id="hr-cash-delta">--</div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabbar" id="tabbar">
+      <button class="tab active" data-tab="summary">01 / Summary</button>
+      <button class="tab" data-tab="pl">02 / P&amp;L</button>
+      <button class="tab" data-tab="bs">03 / Balance</button>
+      <button class="tab" data-tab="cf">04 / Cash flow</button>
+      <button class="tab" data-tab="kpi">05 / KPI</button>
+      <button class="tab" data-tab="commentary">06 / Commentary</button>
+      <button class="tab tab-yoy" data-tab="yoy" id="tab-yoy" hidden>07 / Year-over-year</button>
+    </nav>
+
+    <!-- 01 SUMMARY -->
+    <section class="tab-panel" data-tab-panel="summary">
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">01</span><h2>Summary</h2>
+          <span class="stand">Revenue / EBITDA / Net income trend, plus departmental contribution</span>
+        </div>
+        <div class="block-body">
+          <div class="fig-frame">
+            <img id="fig-trend" alt="Revenue, EBITDA, NI trend" />
+          </div>
+          <div class="fig-cap">FIG 01 / Current vs prior month vs budget</div>
+          <div class="fig-frame">
+            <img id="fig-dept" alt="Departmental contribution" />
+          </div>
+          <div class="fig-cap">FIG 02 / Per-department revenue and contribution</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 P&L -->
+    <section class="tab-panel" data-tab-panel="pl" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">02</span><h2>Profit &amp; loss</h2>
+          <span class="stand">Headline P&amp;L with prior month + budget</span>
+        </div>
+        <div class="block-body">
+          <table class="fin-table" id="pl-headline">
+            <thead><tr>
+              <th>Line</th>
+              <th class="num">Current</th>
+              <th class="num">Prior month</th>
+              <th class="num">Budget</th>
+              <th class="num">Var (PM)</th>
+              <th class="num">Var (Bud)</th>
+            </tr></thead>
+            <tbody id="pl-headline-tbody"></tbody>
+          </table>
+
+          <h3 style="font-family:var(--display);text-transform:uppercase;letter-spacing:0.12em;font-size:14px;margin:22px 0 10px;">Department contribution</h3>
+          <div class="dept-grid" id="dept-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 BALANCE -->
+    <section class="tab-panel" data-tab-panel="bs" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">03</span><h2>Balance sheet</h2>
+          <span class="stand">Assets / liabilities / equity + balance check</span>
+        </div>
+        <div class="block-body">
+          <p style="margin:0 0 12px"><span id="bs-check" class="bs-check">--</span></p>
+          <table class="fin-table" id="bs-table">
+            <thead><tr>
+              <th>Line</th>
+              <th class="num">Current</th>
+              <th class="num">Prior month</th>
+              <th class="num">Variance</th>
+            </tr></thead>
+            <tbody id="bs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 CASH FLOW -->
+    <section class="tab-panel" data-tab-panel="cf" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">04</span><h2>Cash flow</h2>
+          <span class="stand">Indirect method, sectioned</span>
+        </div>
+        <div class="block-body">
+          <table class="fin-table" id="cf-table">
+            <thead><tr>
+              <th>Section</th>
+              <th>Line</th>
+              <th class="num">Amount</th>
+            </tr></thead>
+            <tbody id="cf-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 KPI -->
+    <section class="tab-panel" data-tab-panel="kpi" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">05</span><h2>KPI dashboard</h2>
+          <span class="stand">Headline ratios with RAG bands</span>
+        </div>
+        <div class="block-body">
+          <div class="fig-frame">
+            <img id="fig-kpi" alt="KPI variance vs comparator" />
+          </div>
+          <div class="fig-cap">FIG 03 / KPI variance vs comparator (RAG)</div>
+          <table class="fin-table" id="kpi-table" style="margin-top:18px">
+            <thead><tr>
+              <th>KPI</th>
+              <th class="num">Value</th>
+              <th>Comparator</th>
+              <th class="num">Comp value</th>
+              <th class="num">Delta</th>
+              <th>RAG</th>
+            </tr></thead>
+            <tbody id="kpi-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 COMMENTARY -->
+    <section class="tab-panel" data-tab-panel="commentary" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">06</span><h2>CFO commentary</h2>
+          <span class="stand">DeepSeek V4 (or deterministic fallback)</span>
+        </div>
+        <div class="block-body">
+          <p class="cm-headline" id="cm-headline">--</p>
+          <p class="cm-summary" id="cm-summary">--</p>
+          <div class="cm-grid">
+            <div class="cm-col pos">
+              <h4>Positive drivers</h4>
+              <ul id="cm-pos" class="cm-list"></ul>
+            </div>
+            <div class="cm-col neg">
+              <h4>Negative drivers</h4>
+              <ul id="cm-neg" class="cm-list"></ul>
+            </div>
+          </div>
+          <div class="actions-block">
+            <h4>Recommended actions</h4>
+            <ul id="cm-actions" class="actions-list"></ul>
+          </div>
+          <p class="forward" id="cm-forward">--</p>
+          <p class="cm-meta" id="cm-meta">--</p>
+
+          <div class="dl-row">
+            <button type="button" id="export-btn" class="btn-secondary">Generate workbook + CSVs</button>
+            <a id="dl-xlsx" class="dl-btn" hidden>Workbook</a>
+            <a id="dl-pl" class="dl-btn" hidden>P&amp;L CSV</a>
+            <a id="dl-bs" class="dl-btn" hidden>Balance CSV</a>
+            <a id="dl-cf" class="dl-btn" hidden>Cash flow CSV</a>
+            <a id="dl-kpi" class="dl-btn" hidden>KPI CSV</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 YEAR-OVER-YEAR -->
+    <section class="tab-panel" data-tab-panel="yoy" hidden>
+      <div class="tab-panel-inner">
+        <div class="block-head">
+          <span class="num">07</span><h2>Year-over-year</h2>
+          <span class="stand" id="yoy-stand">Compare two trial balances for the same company across two periods.</span>
+        </div>
+        <div class="block-body">
+          <p style="margin:0 0 12px"><span id="yoy-period-pill" class="bs-check balanced">--</span></p>
+
+          <div class="fig-frame">
+            <img id="fig-yoy" alt="Year-over-year revenue / EBITDA / NI" />
+          </div>
+          <div class="fig-cap">FIG 04 / current vs prior year, with YoY %</div>
+
+          <h3 style="font-family:var(--display);text-transform:uppercase;letter-spacing:0.12em;font-size:14px;margin:22px 0 10px;">Headline movement</h3>
+          <table class="fin-table" id="yoy-headline-table">
+            <thead><tr>
+              <th>Line</th>
+              <th class="num">Current</th>
+              <th class="num">Prior year</th>
+              <th class="num">Delta</th>
+              <th class="num">YoY %</th>
+            </tr></thead>
+            <tbody id="yoy-headline-tbody"></tbody>
+          </table>
+
+          <h3 style="font-family:var(--display);text-transform:uppercase;letter-spacing:0.12em;font-size:14px;margin:22px 0 10px;">KPI year-over-year</h3>
+          <table class="fin-table" id="yoy-kpi-table">
+            <thead><tr>
+              <th>KPI</th>
+              <th class="num">Current</th>
+              <th class="num">Prior year</th>
+              <th class="num">Delta</th>
+              <th>RAG</th>
+            </tr></thead>
+            <tbody id="yoy-kpi-tbody"></tbody>
+          </table>
+
+          <h3 style="font-family:var(--display);text-transform:uppercase;letter-spacing:0.12em;font-size:14px;margin:22px 0 10px;">Departments</h3>
+          <table class="fin-table" id="yoy-dept-table">
+            <thead><tr>
+              <th>Department</th>
+              <th class="num">Revenue (current)</th>
+              <th class="num">Revenue (prior)</th>
+              <th class="num">YoY revenue</th>
+              <th class="num">Contribution delta</th>
+            </tr></thead>
+            <tbody id="yoy-dept-tbody"></tbody>
+          </table>
+
+          <h3 style="font-family:var(--display);text-transform:uppercase;letter-spacing:0.12em;font-size:14px;margin:22px 0 10px;">CFO commentary</h3>
+          <p class="cm-headline" id="yoy-cm-headline">--</p>
+          <p class="cm-summary" id="yoy-cm-summary">--</p>
+          <div class="cm-grid">
+            <div class="cm-col pos">
+              <h4>Trajectory notes</h4>
+              <ul id="yoy-cm-traj" class="cm-list"></ul>
+            </div>
+            <div class="cm-col neg">
+              <h4>Watch points</h4>
+              <ul id="yoy-cm-watch" class="cm-list"></ul>
+            </div>
+          </div>
+          <div class="actions-block">
+            <h4>Actions for the year ahead</h4>
+            <ul id="yoy-cm-actions" class="actions-list"></ul>
+          </div>
+          <p class="cm-meta" id="yoy-cm-meta">--</p>
+
+          <p id="yoy-warnings" style="margin:14px 0 0;font-family:var(--mono);font-size:12px;color:var(--warn);"></p>
+        </div>
+      </div>
+    </section>
+
+  </section>
+</main>
+
+<footer class="colophon">
+  <p>Local only on 127.0.0.1:1013. Trial balance in, monthly pack out. The AI sees a pre-computed digest, never the GL detail.</p>
+  <span>day 13 / 30 / mgmt.</span>
+</footer>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
